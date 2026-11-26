@@ -5,19 +5,16 @@
 # ============================================
 set -gx EDITOR nvim
 set -U fish_greeting  # Disable greeting
-
 # ============================================
 # PATH CONFIGURATION
 # ============================================
-set -gx PATH \
-    $HOME/.local/bin \
-    $HOME/bin \
-    $HOME/.cargo/bin \
-    $HOME/.npm-global/bin \
-    $HOME/.bun/bin \
-    /opt/nvim \
-    $PATH
-
+fish_add_path $HOME/.local/bin
+fish_add_path $HOME/bin
+fish_add_path $HOME/.cargo/bin
+fish_add_path $HOME/.npm-global/bin
+fish_add_path $HOME/.bun/bin
+fish_add_path /opt/nvim
+fish_add_path (go env GOPATH)/bin
 # ===========================================
 # Change theme Keybind
 # ===========================================
@@ -65,11 +62,40 @@ function gr --description "Compile and run C++ code"
     end
 end
 
-# Reload fish in all tmux panes
-function tmux-fish-all
-    tmux list-panes -a -F '#{pane_id}' | xargs -I{} tmux send-keys -t {} 'exec fish' C-m
+# Compile and run Java code (src/ -> out/)
+function jr --description "Compile a Java file from src/ into out/ and run it"
+    if test (count $argv) -eq 0
+        echo "Usage: jr <Name | Name.java | src/Name.java> [program args]"
+        return 1
+    end
+
+    set name (string replace -r '\.java$' '' (path basename $argv[1]))
+    set src src/$name.java
+
+    if not test -f $src
+        echo "❌ $src not found (run jr from the project root)."
+        return 1
+    end
+
+    mkdir -p out
+
+    # -sourcepath lets the file use other classes in src/
+    javac -d out -sourcepath src $src
+
+    if test $status -eq 0
+        echo "✅ Compiled successfully: running $name"
+        echo "---------------------------------------"
+        java -cp out $name $argv[2..-1]
+    else
+        echo "❌ Compilation failed."
+    end
 end
-funcsave tmux-fish-all
+
+# Reload fish in all tmux panes
+#function tmux-fish-all
+#tmux list-panes -a -F '#{pane_id}' | xargs -I{} tmux send-keys -t {} 'exec fish' C-m
+#end
+#funcsave tmux-fish-all
 
 # FZF file opener
 function fzf_open_file
@@ -91,7 +117,7 @@ alias aqua="asciiquarium"
 alias ef="exec fish"
 alias live="live-server --port 8080"
 alias carmall="cd ~/newdisk/car-bharti/carmall"
-alias t="tmux"
+alias t="tmux new -A -s main"
 alias ex="yazi"
 alias vim="nvim"
 alias vi="nvim"
@@ -202,6 +228,7 @@ alias brb="bun run build"
 alias brt="bun run test"
 alias brl="bun run lint"
 alias bsha="bunx --bun shadcn@latest add"
+alias bx="bunx --bun"
 
 # ============================================
 # ALIASES - GIT
@@ -233,7 +260,13 @@ alias cea="create-express-app"
 # ============================================
 # OH-MY-POSH PROMPT
 # ============================================
-oh-my-posh init fish --config '~/.config/fish/posh-themes/rose_pine.omp.json' | source
+#oh-my-posh init fish --config '~/.config/fish/posh-themes/rose_pine.omp.json' | source
+
+# ============================================
+# Starship Alias 
+# ============================================
+alias rosepine="set -Ux STARSHIP_CONFIG ~/.config/starship/my-config.toml && exec fish"
+alias jetpack="set -Ux STARSHIP_CONFIG ~/.config/starship/jetpack.toml && exec fish"
 
 # Alternative themes (uncomment to use):
 # oh-my-posh init fish --config '~/.config/fish/posh-themes/zash.omp.json' | source
@@ -245,6 +278,23 @@ oh-my-posh init fish --config '~/.config/fish/posh-themes/rose_pine.omp.json' | 
 # INTERACTIVE SHELL INIT
 # ============================================
 if status is-interactive
+    # In a fresh tmux session the first pane's shell starts before the client
+    # attaches; the image gets drawn, then wiped by tmux's attach redraw.
+    # Wait (max ~3s) for a client to attach before drawing.
+    if set -q TMUX
+        for i in (seq 30)
+            test (tmux display-message -p '#{session_attached}' 2>/dev/null) -gt 0; and break
+            sleep 0.1
+        end
+        sleep 0.3
+    end
     fastfetch --logo-type "kitty-icat" --logo-width 50 --logo-padding-top 1
     zoxide init fish --cmd cd | source
 end
+
+direnv hook fish | source
+starship init fish | source
+
+
+
+
